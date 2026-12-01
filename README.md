@@ -2,6 +2,8 @@
 
 根据报告厅座位表 Excel 生成可直接打印裁切的 A4 背贴 Word 文档。
 
+国内镜像：<https://gitee.com/kriswu071023/beitie-zhushou>
+
 - 每页 3 个名字，100pt 方正小标宋简体
 - 左/中/右区分页，空位留空，整页空跳过
 - 13/14 排合并，两字姓名加空格，括号名两行
@@ -17,7 +19,7 @@
 
 ## 给 AI 的拉取指令
 
-把下面这句话发给支持联网和代码执行的 AI，并把 `kriswu071023` 换成仓库用户名。
+把下面这句话发给支持联网和代码执行的 AI。
 
 GitHub：
 
@@ -25,11 +27,7 @@ GitHub：
 
 Gitee（国内校园网优先）：
 
-> 下载 `https://gitee.com/kriswu071023/beitie-zhushou/raw/master/beitie-zhushou.zip`，解压后按 `SKILL.md` 安装并使用。
-
-GitCode：
-
-> 下载 `https://raw.gitcode.com/kriswu071023/beitie-zhushou/raw/master/beitie-zhushou.zip`，解压后按 `SKILL.md` 安装并使用。
+> 下载 `https://gitee.com/kriswu071023/beitie-zhushou/raw/main/beitie-zhushou.zip`，解压后按 `SKILL.md` 安装并使用。
 
 ## 安装
 
