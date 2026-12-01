@@ -1,0 +1,30 @@
+{
+  "hall": "815报告厅",
+  "blocks": [
+    {
+      "name": "左区",
+      "seats": [1, 2, 3, 4, 5, 6],
+      "main_rows": 13,
+      "fixed_tiers": [[1, 2, 3], [4, 5, 6], [7, 8]],
+      "chunk_from": 9
+    },
+    {
+      "name": "中区",
+      "seats": [7, 8, 9, 10, 11, 12, 13],
+      "main_rows": 14,
+      "fixed_tiers": [[1, 2, 3], [4, 5, 6], [7, 8, 9], [10, 11, 12], [13, 14]],
+      "chunk_from": 15
+    },
+    {
+      "name": "右区",
+      "seats": [14, 15, 16, 17, 18, 19],
+      "main_rows": 13,
+      "fixed_tiers": [[1, 2, 3], [4, 5, 6], [7, 8]],
+      "chunk_from": 9
+    }
+  ],
+  "guest_appendix": {
+    "name": "嘉宾补充",
+    "blocks": ["左区"]
+  }
+}
