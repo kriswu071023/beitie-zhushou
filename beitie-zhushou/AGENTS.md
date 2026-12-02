@@ -11,9 +11,14 @@ Portable skill for generating Chinese A4 chair-back name tags (背贴) from a se
 
 ```bash
 python scripts/generate_beitie.py "<seat-table.xlsx>" --verify
+
+# Zone / row mode
+python scripts/generate_beitie.py "<seat-table.xlsx>" --zones 中左 --order row --verify
 ```
 
-- Output: one `.docx` next to the xlsx, named `<hall>背贴YY年M月D日 HH时MM分修改.docx`.
+- `--zones` accepts 左/中/右, combinations such as 左中/中右/左右, or 全区.
+- `--order row` keeps all names of one physical row together (3 per page), ordered left → center → right. `--order tier` is the default 3-row grouping.
+- Output: one `.docx` next to the xlsx, named `<hall>背贴YY年M月D日 HH时MM分修改.docx`; zone/row runs append suffixes such as `-左中-按排`.
 - Requires Python 3.10+; uses the standard library only.
 - `--verify` uses Microsoft Word COM and only works on Windows. Omit it on macOS/Linux.
 - Font: 方正小标宋简体. If it is not installed, the document still generates but the viewer substitutes the font.

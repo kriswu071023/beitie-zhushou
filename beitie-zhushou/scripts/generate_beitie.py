@@ -248,10 +248,89 @@ def pad3(vals):
     return vals + [None] * (3 - len(vals))
 
 
-def build_sections(names, guests, layout):
+def parse_zone_spec(spec, layout):
+    """把 左/中/右/左中/中左/全区 等写法解析为布局中的分区，按物理顺序返回。"""
+    blocks = layout["blocks"]
+    if spec is None or not str(spec).strip():
+        return list(blocks)
+    text = str(spec).strip().lower()
+    if text in ("all", "全区", "全", "全部", "所有"):
+        return list(blocks)
+    text = re.sub(r"[,，、;；+/\s]+", " ", text)
+    tokens = [t for t in text.split() if t]
+    expanded = []
+    for token in tokens:
+        if token in ("all", "全区", "全", "全部", "所有"):
+            return list(blocks)
+        if re.fullmatch(r"[左中右]+", token):
+            expanded.extend(token)
+        else:
+            expanded.append(token)
+    alias = {
+        "左": "左区", "左区": "左区", "left": "左区", "l": "左区",
+        "中": "中区", "中区": "中区", "center": "中区", "c": "中区",
+        "右": "右区", "右区": "右区", "right": "右区", "r": "右区",
+    }
+    wanted = set()
+    unknown = []
+    for token in expanded:
+        name = alias.get(token)
+        if name is None:
+            unknown.append(token)
+        else:
+            wanted.add(name)
+    if unknown:
+        raise ValueError(f"未知分区：{'、'.join(unknown)}；可用：左/中/右/左中/中右/左右/全区")
+    selected = [b for b in blocks if b["name"] in wanted]
+    if not selected:
+        raise ValueError("未选择任何分区")
+    return selected
+
+
+def zone_label(blocks):
+    names = [b["name"] for b in blocks]
+    if len(names) == 3:
+        return "全区"
+    mapping = {
+        ("左区",): "左",
+        ("中区",): "中",
+        ("右区",): "右",
+        ("左区", "中区"): "左中",
+        ("中区", "右区"): "中右",
+        ("左区", "右区"): "左右",
+    }
+    return mapping.get(tuple(names), "".join(n[0] for n in names))
+
+
+def number_sections(sections):
+    page_no = 1
+    for sec in sections:
+        sec["start"] = page_no
+        sec["end"] = page_no + len(sec["pages"]) - 1
+        page_no += len(sec["pages"])
+    return sections
+
+
+def append_guest_appendix(sections, guests, layout, blocks):
+    appendix = layout.get("guest_appendix")
+    if not appendix:
+        return
+    ap_pages = []
+    for block_name in appendix.get("blocks", []):
+        block = next((b for b in blocks if b["name"] == block_name), None)
+        if block is None:
+            continue
+        vals = [guests[s] for s in block["seats"] if s in guests]
+        for i in range(0, len(vals), 3):
+            ap_pages.append(pad3(vals[i:i + 3]))
+    if ap_pages:
+        sections.append({"name": appendix.get("name", "嘉宾补充"), "pages": ap_pages})
+
+
+def build_sections_tier(names, guests, layout, blocks):
     sections = []
 
-    for block in layout["blocks"]:
+    for block in blocks:
         seats = block["seats"]
         pages = []
 
@@ -300,23 +379,50 @@ def build_sections(names, guests, layout):
         if pages:
             sections.append({"name": block["name"], "pages": pages})
 
-    appendix = layout.get("guest_appendix")
-    if appendix:
-        ap_pages = []
-        for block_name in appendix.get("blocks", []):
-            block = next(b for b in layout["blocks"] if b["name"] == block_name)
-            vals = [guests[s] for s in block["seats"] if s in guests]
-            for i in range(0, len(vals), 3):
-                ap_pages.append(pad3(vals[i:i + 3]))
-        if ap_pages:
-            sections.append({"name": appendix.get("name", "嘉宾补充"), "pages": ap_pages})
+    append_guest_appendix(sections, guests, layout, blocks)
+    return number_sections(sections)
 
-    page_no = 1
-    for sec in sections:
-        sec["start"] = page_no
-        sec["end"] = page_no + len(sec["pages"]) - 1
-        page_no += len(sec["pages"])
-    return sections
+
+def build_sections_row(names, guests, layout, blocks):
+    """按物理排连续分页：同一页的 3 个名字都属于同一排，排内按选区顺序。"""
+    sections = []
+    if not blocks:
+        return sections
+
+    max_row = max(b.get("main_rows", 13) for b in blocks)
+    for row, row_names in names.items():
+        if any(any(row_names.get(seat) is not None for seat in b["seats"]) for b in blocks):
+            max_row = max(max_row, row)
+
+    for row in range(1, max_row + 1):
+        row_names = names.get(row, {})
+        row_vals = []
+        for block in blocks:
+            has_any = any(row_names.get(seat) is not None for seat in block["seats"])
+            if row > block.get("main_rows", 13) and not has_any:
+                continue
+            row_vals.extend(row_names.get(seat) for seat in block["seats"])
+        if not any(v is not None for v in row_vals):
+            continue
+
+        pages = []
+        for i in range(0, len(row_vals), 3):
+            chunk = row_vals[i:i + 3]
+            if any(v is not None for v in chunk):
+                pages.append(pad3(chunk))
+        if pages:
+            sections.append({"name": f"第{row}排", "pages": pages, "row": row})
+
+    append_guest_appendix(sections, guests, layout, blocks)
+    return number_sections(sections)
+
+
+def build_sections(names, guests, layout, blocks=None, order="tier"):
+    if blocks is None:
+        blocks = layout["blocks"]
+    if order == "row":
+        return build_sections_row(names, guests, layout, blocks)
+    return build_sections_tier(names, guests, layout, blocks)
 
 
 def normal_p(text: str) -> str:
@@ -444,6 +550,8 @@ def main() -> int:
     parser.add_argument("--template", help="模板 docx 路径")
     parser.add_argument("--layout", help="布局 JSON 路径")
     parser.add_argument("--sheet", help="工作表名，默认第一个工作表")
+    parser.add_argument("--zones", default="all", help="只打部分分区：左/中/右/左中/中右/左右/全区，默认全区")
+    parser.add_argument("--order", default="tier", choices=("tier", "row", "分组", "按排"), help="tier=按3排分组（默认），row=按物理排连续分页")
     parser.add_argument("--print-pages", action="store_true", help="打印每页3格内容")
     parser.add_argument("--json", action="store_true", help="以 JSON 输出摘要")
     parser.add_argument("--verify", action="store_true", help="调用 Word 验证页数")
@@ -467,23 +575,33 @@ def main() -> int:
         cells = read_xlsx(xlsx, args.sheet)
         names, guests, parse_info = parse_seat_table(cells)
         layout = load_layout(args.layout)
-        sections = build_sections(names, guests, layout)
+        selected_blocks = parse_zone_spec(args.zones, layout)
+        order = "row" if args.order in ("row", "按排") else "tier"
+        sections = build_sections(names, guests, layout, selected_blocks, order)
     except Exception as exc:
         print(f"错误：{exc}", file=sys.stderr)
         return 1
 
-    seat_count = sum(1 for row in names.values() for v in row.values() if v is not None)
+    seat_count = sum(
+        1
+        for block in selected_blocks
+        for row_names in names.values()
+        for seat in block["seats"]
+        if row_names.get(seat) is not None
+    )
     total_pages = sum(len(sec["pages"]) for sec in sections)
     total_names = sum(1 for sec in sections for page in sec["pages"] for v in page if v is not None)
 
     used_guest_seats = set()
-    for block in layout["blocks"]:
+    for block in selected_blocks:
         if block.get("guest_tier") and any(guests.get(s) for s in block["seats"]):
             used_guest_seats.update(s for s in block["seats"] if s in guests)
     appendix = layout.get("guest_appendix")
     if appendix:
         for block_name in appendix.get("blocks", []):
-            block = next(b for b in layout["blocks"] if b["name"] == block_name)
+            block = next((b for b in selected_blocks if b["name"] == block_name), None)
+            if block is None:
+                continue
             used_guest_seats.update(s for s in block["seats"] if s in guests)
     unused_guests = [name_text(guests[s]) for s in sorted(guests) if s not in used_guest_seats]
     expected = seat_count + len(used_guest_seats)
@@ -499,9 +617,11 @@ def main() -> int:
     if parse_info["unknown_guests"]:
         warnings.append("有嘉宾未匹配到座位列：" + "、".join(parse_info["unknown_guests"]))
     for row, row_names in names.items():
-        for seat, value in row_names.items():
-            if isinstance(value, str) and len(value.replace(" ", "")) > 4:
-                warnings.append(f"名字较长，可能超出格子：{row}排-{seat:02d}号 {value}")
+        for block in selected_blocks:
+            for seat in block["seats"]:
+                value = row_names.get(seat)
+                if isinstance(value, str) and len(value.replace(" ", "")) > 4:
+                    warnings.append(f"名字较长，可能超出格子：{row}排-{seat:02d}号 {value}")
 
     counter = Counter()
     for sec in sections:
@@ -515,6 +635,9 @@ def main() -> int:
         "output": None,
         "source": str(xlsx),
         "template": str(template),
+        "zones": [b["name"] for b in selected_blocks],
+        "zone_label": zone_label(selected_blocks),
+        "order": order,
         "total_pages": total_pages,
         "total_rows": total_pages * 3,
         "total_names": total_names,
@@ -524,6 +647,7 @@ def main() -> int:
         "sections": [
             {
                 "name": sec["name"],
+                "row": sec.get("row"),
                 "pages": len(sec["pages"]),
                 "start": sec["start"],
                 "end": sec["end"],
@@ -567,7 +691,15 @@ def main() -> int:
 
     outdir = Path(args.outdir) if args.outdir else xlsx.parent
     outdir.mkdir(parents=True, exist_ok=True)
-    out_name = args.name if args.name else default_output_name(datetime.now(), layout.get("hall", ""))
+    if args.name:
+        out_name = args.name
+    else:
+        out_name = default_output_name(datetime.now(), layout.get("hall", ""))
+        if len(selected_blocks) != len(layout["blocks"]) or order == "row":
+            suffix = "-" + zone_label(selected_blocks)
+            if order == "row":
+                suffix += "-按排"
+            out_name = out_name[:-5] + suffix + ".docx"
     if not out_name.lower().endswith(".docx"):
         out_name += ".docx"
     out_path = unique_path(outdir / out_name).resolve()
@@ -596,12 +728,14 @@ def main() -> int:
     if args.json:
         print(json.dumps(summary, ensure_ascii=False, indent=2))
     else:
+        mode_text = "按排连续分页" if order == "row" else "按3排分组"
         print(f"已生成：{out_path}")
+        print(f"打印范围：{zone_label(selected_blocks)}（{mode_text}）")
         print(f"总页数：{total_pages}（每页3格，共 {total_pages * 3} 格）")
         print(f"名字数：{total_names}（座位 {seat_count} + 嘉宾背贴 {len(used_guest_seats)}）")
         if unused_guests:
-            print("未做背贴的嘉宾（台卡）：" + "、".join(unused_guests))
-        print("分区：")
+            print("未做背贴的嘉宾（台卡或未选分区）：" + "、".join(unused_guests))
+        print("按排分页：" if order == "row" else "分区：")
         for sec in summary["sections"]:
             print(f"  {sec['name']}：第 {sec['start']}-{sec['end']} 页（{sec['pages']} 页，{sec['names']} 个名字）")
         if duplicates:

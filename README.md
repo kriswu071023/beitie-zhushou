@@ -6,6 +6,7 @@
 
 - 每页 3 个名字，100pt 方正小标宋简体
 - 左/中/右区分页，空位留空，整页空跳过
+- 可只打左/中/右或组合；按排模式同排 3 人一页（`--zones 中左 --order row`）
 - 13/14 排合并，两字姓名加空格，括号名两行
 - 输出标准 `.docx`，Word / WPS / LibreOffice 可用
 
@@ -34,6 +35,15 @@ Gitee（国内校园网优先）：
 - Qoder / Claude：拖入 `.skill`，或解压后把 `beitie-zhushou` 文件夹放进 skills 目录。
 - Codex / 编码 Agent：解压后读 `AGENTS.md`，运行 `python scripts/generate_beitie.py "座位表.xlsx"`。
 - 普通对话工具：上传 `beitie-zhushou-使用说明.pdf` 和座位表。
+
+## 分区 / 按排
+
+```bash
+python scripts/generate_beitie.py "座位表.xlsx" --zones 中左 --order row --verify
+```
+
+- `--zones`：`左` / `中` / `右` / `左中` / `中右` / `左右` / `全区`
+- `--order row`：同一排 3 人一页，排内左→中→右；默认 `tier` 是原来的 3 排分组。
 
 ## 环境
 
